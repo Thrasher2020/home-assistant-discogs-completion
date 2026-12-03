@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ALBUM_BONUS,
+    ALLOWED_GENRES,
     API_BASE,
     ARTIST_LOYALTY_BONUS,
     ARTIST_MAX_PAGES,
@@ -497,6 +498,10 @@ def _parse_search_item(
     if isinstance(labels, str):
         labels = [labels]
 
+    genres = item.get("genre") or []
+    if isinstance(genres, str):
+        genres = [genres]
+
     return {
         "id": int(master_id),
         "type": "master",
@@ -504,6 +509,7 @@ def _parse_search_item(
         "year": int(year) if year else None,
         "format": ", ".join(str(value) for value in formats),
         "label": clean_name(labels[0]) if labels else "",
+        "genres": [str(value) for value in genres],
     }
 
 
@@ -871,6 +877,11 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             and track_count is not None
             and track_count <= SINGLE_MAX_TRACKS
         ):
+            return False
+        # Keep to the genres this collection is built around. A candidate with
+        # no genre data is kept, the same as an unknown format.
+        genres = entry.get("genres") or []
+        if genres and not any(genre in ALLOWED_GENRES for genre in genres):
             return False
         year = entry.get("year")
         if year and int(year) > dt_util.utcnow().year + 2:
