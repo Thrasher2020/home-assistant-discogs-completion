@@ -152,7 +152,7 @@ class DiscogsCompletionOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_MAX_ARTISTS,
                     default=options.get(CONF_MAX_ARTISTS, DEFAULT_MAX_ARTISTS),
-                ): vol.All(vol.Coerce(int), vol.Range(min=5, max=300)),
+                ): vol.All(vol.Coerce(int), vol.Range(min=5, max=500)),
                 vol.Optional(
                     CONF_ARTISTS_PER_CYCLE,
                     default=options.get(
@@ -162,7 +162,7 @@ class DiscogsCompletionOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_TOP_N,
                     default=options.get(CONF_TOP_N, DEFAULT_TOP_N),
-                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=500)),
                 vol.Optional(
                     CONF_VINYL_ONLY,
                     default=options.get(CONF_VINYL_ONLY, DEFAULT_VINYL_ONLY),
