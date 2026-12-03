@@ -62,8 +62,10 @@ from .const import (
     MIN_ERA,
     REQUEST_SPACING_SECONDS,
     SAVE_DELAY_SECONDS,
+    SINGLE_MAX_TRACKS,
     SINGLE_PENALTY,
     STORAGE_VERSION,
+    TRACK_LOOKUPS_PER_CYCLE,
     UNKNOWN_YEAR_PENALTY,
     USER_AGENT,
     WANTLIST_SCORE,
@@ -101,12 +103,16 @@ _TITLE_HINTS = {
         r"complete collection|essential|compilation|sampler|box set)\b",
         re.IGNORECASE,
     ),
+    "single": re.compile(r"\b(?:single|maxi-single)\b", re.IGNORECASE),
+    "ep": re.compile(r"\bep\b", re.IGNORECASE),
 }
 
 # Discogs abbreviates some format descriptions, e.g. "Comp" for a compilation.
 _FORMAT_SYNONYMS = {
     "compilation": ("compilation", "comp"),
     "unofficial": ("unofficial", "unofficial release"),
+    "single": ("single", "maxi-single", "maxi single"),
+    "ep": ("ep",),
 }
 
 # Formats that mark a single or EP rather than a full album. These are not
@@ -316,6 +322,24 @@ class DiscogsClient:
     async def async_validate(self, username: str) -> None:
         """Check that the token can read the given profile."""
         await self._async_get(f"/users/{quote(username, safe='')}")
+
+    async def async_fetch_track_count(self, master_id: int) -> int | None:
+        """Return the track count of a master's main release, if known.
+
+        Singles are not labelled as such on the master, so the tracklist is the
+        reliable signal. Two requests: the master, then its main release.
+        """
+        master = await self._async_get(f"/masters/{int(master_id)}")
+        main_release = master.get("main_release")
+        if not main_release:
+            return None
+        release = await self._async_get(f"/releases/{int(main_release)}")
+        tracks = [
+            track
+            for track in release.get("tracklist") or []
+            if str(track.get("type_", "track")) == "track"
+        ]
+        return len(tracks)
 
     async def async_fetch_collection_total(self, username: str) -> int | None:
         """Read the live collection size with a single one-item request."""
@@ -617,6 +641,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         try:
             await self._async_ensure_collection()
             await self._async_crawl_artists()
+            await self._async_enrich_track_counts()
         except DiscogsError as err:
             raise UpdateFailed(str(err)) from err
 
@@ -695,6 +720,45 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             }
             budget -= 1
 
+    async def _async_enrich_track_counts(self) -> None:
+        """Look up track counts for the masters most likely to be suggested.
+
+        Only masters that are still missing a count are fetched, and at most
+        TRACK_LOOKUPS_PER_CYCLE per cycle. A failed lookup is left unknown and
+        retried next cycle, so it never drops a release by mistake.
+        """
+        if not self._collection:
+            return
+        options = dict(self.entry.options)
+        if "single" not in [
+            value.lower()
+            for value in parse_csv(
+                options.get(CONF_EXCLUDE_FORMATS, DEFAULT_EXCLUDE_FORMATS)
+            )
+        ]:
+            return
+
+        budget = TRACK_LOOKUPS_PER_CYCLE
+        for cached in self._artists.values():
+            for entry in cached.get("releases") or []:
+                if budget <= 0:
+                    return
+                if entry.get("type") != "master" or entry.get("track_count") is not None:
+                    continue
+                if entry.get("track_lookup_failed"):
+                    continue
+                try:
+                    count = await self._client.async_fetch_track_count(entry["id"])
+                except DiscogsError as err:
+                    _LOGGER.debug("Track count lookup failed for %s: %s", entry["id"], err)
+                    continue
+                budget -= 1
+                if count is None:
+                    entry["track_lookup_failed"] = True
+                else:
+                    entry["track_count"] = count
+        self._schedule_save()
+
     def _artist_cache_fresh(self, artist_id: int, ttl_hours: int) -> bool:
         cached = self._artists.get(str(artist_id))
         if not cached:
@@ -758,6 +822,13 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             hint = _TITLE_HINTS.get(value)
             if hint and hint.search(title):
                 return False
+        track_count = entry.get("track_count")
+        if (
+            "single" in excluded
+            and track_count is not None
+            and track_count <= SINGLE_MAX_TRACKS
+        ):
+            return False
         year = entry.get("year")
         if year and int(year) > dt_util.utcnow().year + 2:
             return False

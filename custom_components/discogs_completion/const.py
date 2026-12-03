@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -64,6 +64,12 @@ UNKNOWN_YEAR_PENALTY = 5
 # Prefer full albums over singles and EPs when ranking candidates.
 ALBUM_BONUS = 5
 SINGLE_PENALTY = 8
+
+# A master whose main release has this many tracks or fewer is treated as a
+# single when "Single" is excluded. Full EPs run longer, so they are kept.
+SINGLE_MAX_TRACKS = 4
+# Track counts looked up per cycle. Each one costs two API requests.
+TRACK_LOOKUPS_PER_CYCLE = 10
 
 # Without this, one heavily collected artist fills the whole list, because
 # every one of their releases scores the same artist-loyalty bonus.
