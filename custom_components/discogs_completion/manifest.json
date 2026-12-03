@@ -1,0 +1,12 @@
+{
+  "domain": "discogs_completion",
+  "name": "Discogs Completion",
+  "version": "0.1.0",
+  "codeowners": ["@Thrasher2020"],
+  "config_flow": true,
+  "documentation": "https://github.com/Thrasher2020/home-assistant-discogs-completion",
+  "issue_tracker": "https://github.com/Thrasher2020/home-assistant-discogs-completion/issues",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": []
+}

@@ -1,0 +1,79 @@
+"""To-do platform for Discogs Completion."""
+
+from __future__ import annotations
+
+from homeassistant.components.todo import (
+    TodoItem,
+    TodoItemStatus,
+    TodoListEntity,
+    TodoListEntityFeature,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .coordinator import DiscogsCompletionCoordinator
+from .entity import DiscogsCompletionEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry[DiscogsCompletionCoordinator],
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the to-buy list."""
+    async_add_entities([DiscogsToBuyTodo(entry.runtime_data)])
+
+
+class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
+    """Recommendations as a to-do list.
+
+    Completing or deleting an item dismisses that release permanently, which is
+    the natural way to say "I have it" or "not interested".
+    """
+
+    _attr_translation_key = "to_buy"
+    _attr_icon = "mdi:record-player"
+    _attr_supported_features = (
+        TodoListEntityFeature.UPDATE_TODO_ITEM
+        | TodoListEntityFeature.DELETE_TODO_ITEM
+    )
+
+    def __init__(self, coordinator: DiscogsCompletionCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_to_buy"
+
+    @property
+    def todo_items(self) -> list[TodoItem]:
+        """Return the current recommendations as to-do items."""
+        data = self.coordinator.data
+        if data is None:
+            return []
+        items: list[TodoItem] = []
+        for recommendation in data.recommendations:
+            suffix = f" ({recommendation.year})" if recommendation.year else ""
+            items.append(
+                TodoItem(
+                    uid=recommendation.uid,
+                    summary=(
+                        f"{recommendation.artist} - {recommendation.title}{suffix}"
+                    ),
+                    status=TodoItemStatus.NEEDS_ACTION,
+                    description=recommendation.reason,
+                )
+            )
+        return items
+
+    async def async_update_todo_item(self, item: TodoItem) -> None:
+        """Dismiss on completion, restore when set back to needs action."""
+        if not item.uid:
+            return
+        if item.status is TodoItemStatus.COMPLETED:
+            self.coordinator.async_dismiss(item.uid)
+        elif item.status is TodoItemStatus.NEEDS_ACTION:
+            self.coordinator.async_restore(item.uid)
+
+    async def async_delete_todo_items(self, uids: list[str]) -> None:
+        """Dismiss every deleted item."""
+        for uid in uids:
+            self.coordinator.async_dismiss(uid)
