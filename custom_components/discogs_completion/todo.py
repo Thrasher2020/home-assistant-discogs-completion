@@ -37,7 +37,6 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
     _attr_supported_features = (
         TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
-        | TodoListEntityFeature.CLEAR_COMPLETED
     )
 
     def __init__(self, coordinator: DiscogsCompletionCoordinator) -> None:
@@ -94,7 +93,3 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
             else:
                 self.coordinator.async_dismiss(uid)
 
-    async def async_clear_completed(self) -> None:
-        """Remove every completed row. They stay dismissed."""
-        for uid, _summary in self.coordinator.dismissed_items():
-            self.coordinator.async_clear_completed(uid)
