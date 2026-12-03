@@ -317,6 +317,15 @@ class DiscogsClient:
         """Check that the token can read the given profile."""
         await self._async_get(f"/users/{quote(username, safe='')}")
 
+    async def async_fetch_collection_total(self, username: str) -> int | None:
+        """Read the live collection size with a single one-item request."""
+        payload = await self._async_get(
+            f"/users/{quote(username, safe='')}/collection/folders/0/releases",
+            {"page": 1, "per_page": 1},
+        )
+        total = (payload.get("pagination") or {}).get("items")
+        return int(total) if total is not None else None
+
     async def async_fetch_collection(
         self, username: str
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -626,11 +635,27 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             (self._collection or {}).get("fetched_at") or ""
         )
         if self._collection and fetched and dt_util.utcnow() - fetched < ttl:
-            return
+            # The TTL alone can keep a snapshot that has drifted from Discogs,
+            # for example after a release was added. One cheap request reads
+            # the live total and forces a re-sync when the counts disagree.
+            live_total = await self._client.async_fetch_collection_total(
+                self.username
+            )
+            synced_total = self._collection.get("live_total")
+            if live_total is None or live_total == synced_total:
+                return
+            _LOGGER.debug(
+                "Collection drifted (synced %s, live %s); re-syncing",
+                synced_total,
+                live_total,
+            )
 
         releases, wantlist = await self._client.async_fetch_collection(self.username)
         self._collection = {
             "fetched_at": dt_util.utcnow().isoformat(),
+            "live_total": await self._client.async_fetch_collection_total(
+                self.username
+            ),
             "releases": releases,
             "wantlist": wantlist,
         }
