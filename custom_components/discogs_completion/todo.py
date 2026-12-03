@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.components.todo import (
     TodoItem,
     TodoItemStatus,
@@ -14,6 +16,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import DiscogsCompletionCoordinator
 from .entity import DiscogsCompletionEntity
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -63,9 +67,11 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
                         description=recommendation.reason,
                     )
                 )
+        completed = 0
         for uid, summary in self.coordinator.dismissed_items():
             if uid in live_uids or uid in self.coordinator.cleared_uids:
                 continue
+            completed += 1
             items.append(
                 TodoItem(
                     uid=uid,
@@ -74,6 +80,13 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
                     description="Dismissed. Remove it to clear it from this list.",
                 )
             )
+        _LOGGER.debug(
+            "To-do items: live=%s completed=%s dismissed=%s cleared=%s",
+            len(live_uids),
+            completed,
+            len(self.coordinator.dismissed_uids),
+            len(self.coordinator.cleared_uids),
+        )
         return items
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
