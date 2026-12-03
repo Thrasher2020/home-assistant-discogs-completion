@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (

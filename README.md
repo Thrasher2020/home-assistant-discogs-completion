@@ -38,14 +38,25 @@ your YAML configuration.
 
 ## Installation
 
-### HACS (custom repository)
+### Marketplace (custom repository)
 
-1. Open HACS → **Integrations**.
-2. Open the three-dot menu → **Custom repositories**.
-3. Add `https://github.com/Thrasher2020/home-assistant-discogs-completion`
-   with category **Integration**.
-4. Install **Discogs Completion**.
-5. Restart Home Assistant.
+The Marketplace is built into Home Assistant 2026.11 and newer. It replaces
+HACS.
+
+1. Go to **Settings → Marketplace**.
+2. Select **Add from link** in the upper-right corner.
+3. Enter `https://github.com/Thrasher2020/home-assistant-discogs-completion`
+   and select **Add**.
+4. Open the repository and select **Install**.
+
+Adding a custom repository needs the Marketplace to be connected to GitHub. If
+you have not connected it yet, the Marketplace asks you to at that point and
+uses GitHub's device sign-in — you approve it on GitHub, and no password is
+entered in Home Assistant.
+
+Once installed, the integration's setup page normally opens straight away. If it
+does not, restart Home Assistant and add it under **Settings → Devices &
+Services**. Updates appear under **Settings → Updates** and need a restart.
 
 ### Manual
 
