@@ -26,7 +26,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ALBUM_BONUS,
-    ALLOWED_GENRES,
+    CONF_ALLOWED_GENRES,
+    DEFAULT_ALLOWED_GENRES,
     API_BASE,
     ARTIST_LOYALTY_BONUS,
     ARTIST_MAX_PAGES,
@@ -878,10 +879,16 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             and track_count <= SINGLE_MAX_TRACKS
         ):
             return False
-        # Keep to the genres this collection is built around. A candidate with
-        # no genre data is kept, the same as an unknown format.
-        genres = entry.get("genres") or []
-        if genres and not any(genre in ALLOWED_GENRES for genre in genres):
+        # Keep to the chosen genres. An empty setting turns the rule off, and a
+        # candidate with no genre data is kept, the same as an unknown format.
+        allowed = {
+            value.lower()
+            for value in parse_csv(
+                options.get(CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES)
+            )
+        }
+        genres = [str(genre).lower() for genre in entry.get("genres") or []]
+        if allowed and genres and not any(genre in allowed for genre in genres):
             return False
         year = entry.get("year")
         if year and int(year) > dt_util.utcnow().year + 2:

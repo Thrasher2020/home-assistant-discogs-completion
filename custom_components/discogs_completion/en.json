@@ -1,0 +1,85 @@
+{
+  "config": {
+    "flow_title": "Discogs Completion",
+    "step": {
+      "user": {
+        "title": "Connect your Discogs account",
+        "description": "Enter your Discogs username and a personal access token. Create one at discogs.com/settings/developers.",
+        "data": {
+          "username": "Discogs username",
+          "token": "Personal access token"
+        },
+        "data_description": {
+          "username": "The username whose collection should be analysed.",
+          "token": "Only needs read access to your collection and wantlist."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Discogs rejected the token.",
+      "invalid_username": "Discogs has no user with that name.",
+      "cannot_connect": "Could not reach Discogs. Check your connection and try again."
+    },
+    "abort": {
+      "already_configured": "This Discogs account is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Discogs Completion options",
+        "data": {
+          "scan_interval_minutes": "Scan interval (minutes)",
+          "collection_ttl_hours": "Collection cache (hours)",
+          "artist_ttl_hours": "Artist discography cache (hours)",
+          "min_owned": "Minimum releases before an artist is tracked",
+          "max_artists": "Maximum artists to track",
+          "artists_per_cycle": "Artist discographies fetched per cycle",
+          "top_n": "Recommendations to keep",
+          "vinyl_only": "Only suggest vinyl",
+          "exclude_formats": "Formats to exclude",
+          "allowed_genres": "Genres to allow",
+          "ai_task_entity": "Backing AI task"
+        },
+        "data_description": {
+          "scan_interval_minutes": "How often the collection and artist cache is refreshed.",
+          "collection_ttl_hours": "Re-fetch the full collection only after this many hours.",
+          "artist_ttl_hours": "How long an artist discography stays valid.",
+          "min_owned": "Artists with fewer owned releases are ignored.",
+          "max_artists": "Upper bound on artists whose discographies are crawled.",
+          "artists_per_cycle": "Keeps each cycle inside the Discogs rate limit.",
+          "top_n": "Number of suggestions exposed by the sensor and to-do list.",
+          "vinyl_only": "Ignore formats other than vinyl.",
+          "exclude_formats": "Comma separated, for example: Live, Compilation, Unofficial.",
+          "allowed_genres": "Comma separated Discogs genres. Rock covers metal and punk. Leave empty to allow every genre.",
+          "ai_task_entity": "Optional AI task used to narrate the suggestions. Leave empty for plain text."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "recommendations": {
+        "name": "Recommendations"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh now"
+      },
+      "reset_dismissed": {
+        "name": "Reset dismissals"
+      }
+    },
+    "todo": {
+      "to_buy": {
+        "name": "To buy"
+      }
+    },
+    "ai_task": {
+      "recommendations": {
+        "name": "Collection recommendations"
+      }
+    }
+  }
+}

@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_AI_TASK_ENTITY,
+    CONF_ALLOWED_GENRES,
     CONF_ARTIST_TTL_HOURS,
     CONF_ARTISTS_PER_CYCLE,
     CONF_COLLECTION_TTL_HOURS,
@@ -35,6 +36,7 @@ from .const import (
     DEFAULT_ARTIST_TTL_HOURS,
     DEFAULT_ARTISTS_PER_CYCLE,
     DEFAULT_COLLECTION_TTL_HOURS,
+    DEFAULT_ALLOWED_GENRES,
     DEFAULT_EXCLUDE_FORMATS,
     DEFAULT_MAX_ARTISTS,
     DEFAULT_MIN_OWNED,
@@ -164,6 +166,12 @@ class DiscogsCompletionOptionsFlow(OptionsFlow):
                     CONF_EXCLUDE_FORMATS,
                     default=options.get(
                         CONF_EXCLUDE_FORMATS, DEFAULT_EXCLUDE_FORMATS
+                    ),
+                ): cv.string,
+                vol.Optional(
+                    CONF_ALLOWED_GENRES,
+                    default=options.get(
+                        CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES
                     ),
                 ): cv.string,
                 vol.Optional(
