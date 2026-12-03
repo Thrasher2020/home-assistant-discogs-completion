@@ -24,6 +24,10 @@ from .coordinator import CompletionData, DiscogsCompletionCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
+# How many ranked candidates the answer is drawn from. Keeps the model from
+# summarising the whole pool and matches the sensor's default top list.
+ANSWER_LIMIT = 20
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -114,14 +118,15 @@ class DiscogsRecommendationTask(AITaskEntity):
                 "No recommendations yet. The first Discogs scan may still be "
                 "running; check back after the next update."
             )
+        top = data.recommendations[:ANSWER_LIMIT]
         lines = [
-            f"{len(data.recommendations)} suggested additions from your "
-            f"{data.collection_size}-release collection:"
+            f"Top {len(top)} suggestions from your "
+            f"{data.collection_size}-release collection, in ranked order:"
         ]
-        for item in data.recommendations:
+        for index, item in enumerate(top, start=1):
             year = item.year or "year unknown"
             lines.append(
-                f"- {item.artist} - {item.title} ({year}): {item.reason}"
+                f"{index}. {item.artist} - {item.title} ({year}): {item.reason}"
             )
         return "\n".join(lines)
 
@@ -149,9 +154,12 @@ class DiscogsRecommendationTask(AITaskEntity):
         if backing:
             instructions = (
                 "You are helping a record collector decide what to add to their "
-                "Discogs collection. Use only the real candidate releases below "
-                "and never invent albums.\n\n"
-                f"{self.coordinator.build_context()}\n\n"
+                "Discogs collection. The candidate list below is already ranked, "
+                "best first. Choose at most three releases from it, in ranked "
+                "order, and give one short sentence for each. Do not list the "
+                "whole list. Use only these releases and never invent albums. "
+                "If fewer than three are worth buying, say so.\n\n"
+                f"{self.coordinator.build_context(limit=ANSWER_LIMIT)}\n\n"
                 f"The request: {task.instructions}"
             )
             text = await self._async_ask_backing(backing, task.name, instructions)
