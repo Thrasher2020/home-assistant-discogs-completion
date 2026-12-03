@@ -93,9 +93,11 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
         """Tick dismisses; untick restores."""
         if not item.uid:
             return
-        if item.status is TodoItemStatus.COMPLETED:
+        status = getattr(item.status, "value", item.status)
+        _LOGGER.debug("To-do update uid=%s status=%r", item.uid, status)
+        if status == TodoItemStatus.COMPLETED.value:
             self.coordinator.async_dismiss(item.uid)
-        elif item.status is TodoItemStatus.NEEDS_ACTION:
+        elif status == TodoItemStatus.NEEDS_ACTION.value:
             self.coordinator.async_restore(item.uid)
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
