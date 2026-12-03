@@ -564,7 +564,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             "homeassistant_started", self._handle_started
         )
 
-    def _handle_started(self, _event: Any) -> None:
+    async def _handle_started(self, _event: Any) -> None:
         self._unsub_start = None
         self._schedule_refresh()
 
