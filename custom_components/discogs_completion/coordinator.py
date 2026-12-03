@@ -17,6 +17,7 @@ from urllib.parse import quote
 import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -487,6 +488,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         self._artists: dict[str, Any] = {}
         self._dismissed: dict[str, str] = {}
         self._unsub_start: Any = None
+        self._unsub_stop: Any = None
         self._refresh_task: asyncio.Task[Any] | None = None
 
         minutes = int(
@@ -519,6 +521,9 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
 
     def async_start(self) -> None:
         """Run the first crawl without blocking Home Assistant startup."""
+        self._unsub_stop = self.hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, self._handle_stop
+        )
         if self.hass.is_running:
             self._schedule_refresh()
             return
@@ -529,6 +534,12 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
     def _handle_started(self, _event: Any) -> None:
         self._unsub_start = None
         self._schedule_refresh()
+
+    def _handle_stop(self, _event: Any) -> None:
+        """Cancel the first refresh before Home Assistant tears the loop down."""
+        self._unsub_stop = None
+        if self._refresh_task and not self._refresh_task.done():
+            self._refresh_task.cancel()
 
     def _schedule_refresh(self) -> None:
         if self._refresh_task and not self._refresh_task.done():
@@ -542,6 +553,9 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         if self._unsub_start is not None:
             self._unsub_start()
             self._unsub_start = None
+        if self._unsub_stop is not None:
+            self._unsub_stop()
+            self._unsub_stop = None
         if self._refresh_task and not self._refresh_task.done():
             self._refresh_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
