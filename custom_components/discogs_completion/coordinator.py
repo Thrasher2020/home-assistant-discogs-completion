@@ -519,7 +519,8 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         )
         self._collection: dict[str, Any] | None = None
         self._artists: dict[str, Any] = {}
-        self._dismissed: dict[str, str] = {}
+        self._dismissed: dict[str, Any] = {}
+        self._cleared: set[str] = set()
         self._unsub_start: Any = None
         self._unsub_stop: Any = None
         self._refresh_task: asyncio.Task[Any] | None = None
@@ -549,6 +550,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             if isinstance(value, dict) and value.get("source") == CACHE_SOURCE
         }
         self._dismissed = stored.get("dismissed") or {}
+        self._cleared = set(stored.get("cleared") or [])
         if self._collection:
             self.async_set_updated_data(self._compute())
 
@@ -603,6 +605,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             "collection": self._collection,
             "artists": self._artists,
             "dismissed": self._dismissed,
+            "cleared": sorted(self._cleared),
         }
 
     def _schedule_save(self) -> None:
@@ -612,21 +615,61 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         """Write the cache immediately."""
         await self._store.async_save(self._data_to_save())
 
-    def async_dismiss(self, uid: str) -> None:
-        """Never suggest this release again."""
+    def async_dismiss(self, uid: str, summary: str | None = None) -> None:
+        """Never suggest this release again.
+
+        The summary is kept so the to-do list can still show a completed item
+        after it has dropped out of the recommendations.
+        """
         if not uid:
             return
-        self._dismissed[uid] = dt_util.utcnow().isoformat()
+        self._dismissed[uid] = {
+            "dismissed_at": dt_util.utcnow().isoformat(),
+            "summary": summary or self._summary_for(uid),
+        }
         self._schedule_save()
         if self._collection:
             self.async_set_updated_data(self._compute())
 
+    def _summary_for(self, uid: str) -> str:
+        for item in self.data.recommendations if self.data else []:
+            if item.uid == uid:
+                return f"{item.artist} - {item.title}"
+        return uid
+
+    @property
+    def dismissed_uids(self) -> set[str]:
+        return set(self._dismissed)
+
+    @property
+    def cleared_uids(self) -> set[str]:
+        return set(self._cleared)
+
+    def dismissed_items(self) -> list[tuple[str, str]]:
+        """Return (uid, summary) for every dismissed release."""
+        items: list[tuple[str, str]] = []
+        for uid, value in self._dismissed.items():
+            if isinstance(value, dict):
+                summary = value.get("summary") or uid
+            else:
+                summary = uid
+            items.append((uid, summary))
+        return items
+
     def async_restore(self, uid: str) -> None:
         """Allow a previously dismissed release to be suggested again."""
         if uid and self._dismissed.pop(uid, None) is not None:
+            self._cleared.discard(uid)
             self._schedule_save()
             if self._collection:
                 self.async_set_updated_data(self._compute())
+
+    def async_clear_completed(self, uid: str) -> None:
+        """Remove a completed row from the list. The release stays dismissed."""
+        if uid in self._dismissed and uid not in self._cleared:
+            self._cleared.add(uid)
+            self._schedule_save()
+            self.async_update_listeners()
 
     async def async_reset_dismissed(self) -> None:
         """Clear every dismissal."""

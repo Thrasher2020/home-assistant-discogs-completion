@@ -37,6 +37,7 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
     _attr_supported_features = (
         TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
+        | TodoListEntityFeature.CLEAR_COMPLETED
     )
 
     def __init__(self, coordinator: DiscogsCompletionCoordinator) -> None:
@@ -45,27 +46,39 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
 
     @property
     def todo_items(self) -> list[TodoItem]:
-        """Return the current recommendations as to-do items."""
-        data = self.coordinator.data
-        if data is None:
-            return []
+        """Live suggestions as needed, dismissed ones as completed."""
         items: list[TodoItem] = []
-        for recommendation in data.recommendations:
-            suffix = f" ({recommendation.year})" if recommendation.year else ""
+        data = self.coordinator.data
+        live_uids: set[str] = set()
+        if data is not None:
+            for recommendation in data.recommendations:
+                live_uids.add(recommendation.uid)
+                suffix = f" ({recommendation.year})" if recommendation.year else ""
+                items.append(
+                    TodoItem(
+                        uid=recommendation.uid,
+                        summary=(
+                            f"{recommendation.artist} - {recommendation.title}{suffix}"
+                        ),
+                        status=TodoItemStatus.NEEDS_ACTION,
+                        description=recommendation.reason,
+                    )
+                )
+        for uid, summary in self.coordinator.dismissed_items():
+            if uid in live_uids or uid in self.coordinator.cleared_uids:
+                continue
             items.append(
                 TodoItem(
-                    uid=recommendation.uid,
-                    summary=(
-                        f"{recommendation.artist} - {recommendation.title}{suffix}"
-                    ),
-                    status=TodoItemStatus.NEEDS_ACTION,
-                    description=recommendation.reason,
+                    uid=uid,
+                    summary=summary,
+                    status=TodoItemStatus.COMPLETED,
+                    description="Dismissed. Remove it to clear it from this list.",
                 )
             )
         return items
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
-        """Dismiss on completion, restore when set back to needs action."""
+        """Tick dismisses; untick restores."""
         if not item.uid:
             return
         if item.status is TodoItemStatus.COMPLETED:
@@ -74,6 +87,14 @@ class DiscogsToBuyTodo(DiscogsCompletionEntity, TodoListEntity):
             self.coordinator.async_restore(item.uid)
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
-        """Dismiss every deleted item."""
+        """Delete a live row by dismissing it; clear a completed row, keeping it dismissed."""
         for uid in uids:
-            self.coordinator.async_dismiss(uid)
+            if uid in self.coordinator.dismissed_uids:
+                self.coordinator.async_clear_completed(uid)
+            else:
+                self.coordinator.async_dismiss(uid)
+
+    async def async_clear_completed(self) -> None:
+        """Remove every completed row. They stay dismissed."""
+        for uid, _summary in self.coordinator.dismissed_items():
+            self.coordinator.async_clear_completed(uid)
