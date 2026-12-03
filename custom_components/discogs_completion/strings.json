@@ -51,7 +51,7 @@
           "top_n": "Number of suggestions exposed by the sensor and to-do list.",
           "vinyl_only": "Ignore formats other than vinyl.",
           "exclude_formats": "Comma separated, for example: Live, Compilation, Unofficial.",
-          "allowed_genres": "Comma separated Discogs genres. Rock covers metal and punk. Leave empty to allow every genre.",
+          "allowed_genres": "Pick one or more Discogs genres. Rock covers metal and punk. Leave everything unticked to allow every genre.",
           "ai_task_entity": "Optional AI task used to narrate the suggestions. Leave empty for plain text."
         }
       }

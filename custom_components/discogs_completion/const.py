@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.14"
+VERSION = "0.1.13"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -44,9 +44,26 @@ DEFAULT_ARTISTS_PER_CYCLE = 8
 DEFAULT_VINYL_ONLY = True
 DEFAULT_EXCLUDE_FORMATS = "Live, Compilation, Unofficial"
 
-# Discogs genres a suggestion must belong to by default. Metal and punk are
-# filed under Rock on Discogs, so this keeps the collection's core styles.
-DEFAULT_ALLOWED_GENRES = "Rock"
+# Top-level Discogs genres. Each spelling was checked against the Discogs
+# search API, so the filter's exact match is reliable. Metal and punk are filed
+# under Rock on Discogs.
+DISCOGS_GENRES = (
+    "Rock",
+    "Electronic",
+    "Pop",
+    "Hip Hop",
+    "Jazz",
+    "Classical",
+    "Funk / Soul",
+    "Reggae",
+    "Latin",
+    "Folk, World, & Country",
+    "Brass & Military",
+    "Stage & Screen",
+    "Non-Music",
+    "Children's",
+)
+DEFAULT_ALLOWED_GENRES = ["Rock"]
 DEFAULT_TOP_N = 20
 
 # The very first crawl after setup uses a larger budget so a new install shows

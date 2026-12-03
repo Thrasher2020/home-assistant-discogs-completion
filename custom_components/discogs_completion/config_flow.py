@@ -14,6 +14,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -27,6 +31,7 @@ from .const import (
     CONF_COLLECTION_TTL_HOURS,
     CONF_EXCLUDE_FORMATS,
     CONF_MAX_ARTISTS,
+    DISCOGS_GENRES,
     CONF_MIN_OWNED,
     CONF_SCAN_INTERVAL_MINUTES,
     CONF_TOKEN,
@@ -173,7 +178,16 @@ class DiscogsCompletionOptionsFlow(OptionsFlow):
                     default=options.get(
                         CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES
                     ),
-                ): cv.string,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(value=genre, label=genre)
+                            for genre in DISCOGS_GENRES
+                        ],
+                        multiple=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Optional(
                     CONF_AI_TASK_ENTITY,
                     description={

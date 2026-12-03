@@ -881,12 +881,10 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             return False
         # Keep to the chosen genres. An empty setting turns the rule off, and a
         # candidate with no genre data is kept, the same as an unknown format.
-        allowed = {
-            value.lower()
-            for value in parse_csv(
-                options.get(CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES)
-            )
-        }
+        chosen = options.get(CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES)
+        if isinstance(chosen, str):
+            chosen = parse_csv(chosen)
+        allowed = {str(value).strip().lower() for value in chosen if str(value).strip()}
         genres = [str(genre).lower() for genre in entry.get("genres") or []]
         if allowed and genres and not any(genre in allowed for genre in genres):
             return False
