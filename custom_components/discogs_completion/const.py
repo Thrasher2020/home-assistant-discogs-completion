@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.22"
+VERSION = "0.1.23"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -102,7 +102,9 @@ SINGLE_PENALTY = 8
 SINGLE_MAX_TRACKS = 4
 # Track counts looked up per cycle. Each one costs two API requests, well under
 # the Discogs limit of 60 requests a minute at the default interval.
-TRACK_LOOKUPS_PER_CYCLE = 20
+# One request per master now that the master endpoint supplies the tracklist,
+# so this can cover the visible list quickly without extra load.
+TRACK_LOOKUPS_PER_CYCLE = 40
 # A master whose lookup returned nothing is tried again after this long, rather
 # than being skipped for good.
 TRACK_LOOKUP_RETRY_HOURS = 24

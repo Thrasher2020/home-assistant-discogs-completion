@@ -193,6 +193,22 @@ def normalise(text: str | None) -> str:
     return " ".join(value.split())
 
 
+def _count_tracks(tracklist: Any) -> int | None:
+    """Count real tracks in a Discogs tracklist, ignoring headings.
+
+    An absent or empty tracklist means "unknown", not "no tracks"; returning 0
+    would make the single filter drop the release.
+    """
+    if not isinstance(tracklist, list):
+        return None
+    tracks = [
+        track
+        for track in tracklist
+        if str(track.get("type_", "track")) == "track"
+    ]
+    return len(tracks) or None
+
+
 def _matches_any(title_norm: str, owned: set[str]) -> bool:
     """Return True when a normalised title matches any owned title.
 
@@ -354,22 +370,22 @@ class DiscogsClient:
         await self._async_get(f"/users/{quote(username, safe='')}")
 
     async def async_fetch_track_count(self, master_id: int) -> int | None:
-        """Return the track count of a master's main release, if known.
+        """Return the number of tracks on a master.
 
         Singles are not labelled as such on the master, so the tracklist is the
-        reliable signal. Two requests: the master, then its main release.
+        reliable signal. The master endpoint already carries the tracklist, so
+        one request is normally enough; the main release is only consulted for
+        the rare master that has none.
         """
         master = await self._async_get(f"/masters/{int(master_id)}")
+        count = _count_tracks(master.get("tracklist"))
+        if count is not None:
+            return count
         main_release = master.get("main_release")
         if not main_release:
             return None
         release = await self._async_get(f"/releases/{int(main_release)}")
-        tracks = [
-            track
-            for track in release.get("tracklist") or []
-            if str(track.get("type_", "track")) == "track"
-        ]
-        return len(tracks)
+        return _count_tracks(release.get("tracklist"))
 
     async def async_fetch_collection_total(self, username: str) -> int | None:
         """Read the live collection size with a single one-item request."""
@@ -935,10 +951,18 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
 
         budget = TRACK_LOOKUPS_PER_CYCLE
         now = dt_util.utcnow()
+        # Check what is actually being suggested before working through the
+        # backlog, so a visible single disappears on the next cycle instead of
+        # after thousands of unrelated lookups.
+        visible = {
+            str(getattr(item, "uid", ""))
+            for item in getattr(getattr(self, "data", None), "recommendations", None)
+            or []
+        }
+        priority: list[dict[str, Any]] = []
+        backlog: list[dict[str, Any]] = []
         for cached in self._artists.values():
             for entry in cached.get("releases") or []:
-                if budget <= 0:
-                    return
                 if entry.get("type") != "master" or entry.get("track_count") is not None:
                     continue
                 retry_at = dt_util.parse_datetime(
@@ -947,25 +971,33 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
                 if retry_at is not None:
                     if now - retry_at < timedelta(hours=TRACK_LOOKUP_RETRY_HOURS):
                         continue
-                budget -= 1
-                try:
-                    count = await self._client.async_fetch_track_count(entry["id"])
-                except DiscogsRateLimitError as err:
-                    # Stop looking up counts for this cycle instead of burning
-                    # the rest of the budget on requests that will also fail.
-                    _LOGGER.warning(
-                        "Discogs rate limit reached while reading track counts: %s",
-                        err,
-                    )
-                    self._schedule_save()
-                    return
-                except DiscogsError as err:
-                    _LOGGER.debug("Track count lookup failed for %s: %s", entry["id"], err)
-                    entry["track_lookup_at"] = now.isoformat()
-                    continue
+                if f"m{entry.get('id')}" in visible:
+                    priority.append(entry)
+                else:
+                    backlog.append(entry)
+
+        for entry in priority + backlog:
+            if budget <= 0:
+                break
+            budget -= 1
+            try:
+                count = await self._client.async_fetch_track_count(entry["id"])
+            except DiscogsRateLimitError as err:
+                # Stop looking up counts for this cycle instead of burning
+                # the rest of the budget on requests that will also fail.
+                _LOGGER.warning(
+                    "Discogs rate limit reached while reading track counts: %s",
+                    err,
+                )
+                self._schedule_save()
+                return
+            except DiscogsError as err:
+                _LOGGER.debug("Track count lookup failed for %s: %s", entry["id"], err)
                 entry["track_lookup_at"] = now.isoformat()
-                if count is not None:
-                    entry["track_count"] = count
+                continue
+            entry["track_lookup_at"] = now.isoformat()
+            if count is not None:
+                entry["track_count"] = count
         self._schedule_save()
 
     def _artist_cache_fresh(self, artist_id: int, ttl_hours: int) -> bool:
