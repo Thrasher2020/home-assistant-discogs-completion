@@ -1,7 +1,7 @@
 {
   "domain": "discogs_completion",
   "name": "Discogs Completion",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "codeowners": ["@Thrasher2020"],
   "config_flow": true,
   "documentation": "https://github.com/Thrasher2020/home-assistant-discogs-completion",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.18"
+VERSION = "0.1.19"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -101,7 +101,7 @@ TRACK_LOOKUP_RETRY_HOURS = 24
 # every one of their releases scores the same artist-loyalty bonus.
 MAX_PER_ARTIST = 3
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 SAVE_DELAY_SECONDS = 30
 
 # Marks artist cache entries produced by the master-search crawler. Entries

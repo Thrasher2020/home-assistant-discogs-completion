@@ -77,6 +77,29 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+
+class _CacheStore(Store):
+    """Store that reads data written under an older schema.
+
+    The cache validates its own entries on load, so nothing needs rewriting
+    when the schema version changes. Without this, Home Assistant's base Store
+    raises NotImplementedError and the integration fails to set up.
+    """
+
+    async def _async_migrate_func(
+        self,
+        old_major_version: int,
+        old_minor_version: int,
+        old_data: dict[str, Any],
+    ) -> dict[str, Any]:
+        _LOGGER.info(
+            "Reading %s data from schema %s at schema %s",
+            self.key,
+            old_major_version,
+            self.version,
+        )
+        return old_data
+
 # Releases are matched tolerantly: Discogs editions carry subtitles and suffixes
 # such as "(Deluxe Edition)" that must not make an owned album look missing.
 _PAREN_NOISE_RE = re.compile(
@@ -523,7 +546,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         self.entry = entry
         self.username: str = entry.data[CONF_USERNAME]
         self._client = DiscogsClient(hass, entry.data[CONF_TOKEN])
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = _CacheStore(
             hass, STORAGE_VERSION, f"{DOMAIN}.{self.username.lower()}"
         )
         self._collection: dict[str, Any] | None = None
