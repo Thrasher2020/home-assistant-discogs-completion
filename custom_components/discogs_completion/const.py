@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.19"
+VERSION = "0.1.20"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -31,6 +31,7 @@ CONF_MAX_ARTISTS = "max_artists"
 CONF_ARTISTS_PER_CYCLE = "artists_per_cycle"
 CONF_VINYL_ONLY = "vinyl_only"
 CONF_EXCLUDE_FORMATS = "exclude_formats"
+CONF_EXCLUDE_SINGLES = "exclude_singles"
 CONF_ALLOWED_GENRES = "allowed_genres"
 CONF_TOP_N = "top_n"
 CONF_AI_TASK_ENTITY = "ai_task_entity"
@@ -43,6 +44,9 @@ DEFAULT_MAX_ARTISTS = 75
 DEFAULT_ARTISTS_PER_CYCLE = 8
 DEFAULT_VINYL_ONLY = True
 DEFAULT_EXCLUDE_FORMATS = "Live, Compilation, Unofficial"
+# Singles are detected by track count, separately from the format list, because
+# Discogs files most 12" singles as plain "Vinyl" with no "Single" in the format.
+DEFAULT_EXCLUDE_SINGLES = True
 
 # Top-level Discogs genres. Each spelling was checked against the Discogs
 # search API, so the filter's exact match is reliable. Metal and punk are filed

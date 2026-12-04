@@ -38,6 +38,7 @@ from .const import (
     CONF_ARTISTS_PER_CYCLE,
     CONF_COLLECTION_TTL_HOURS,
     CONF_EXCLUDE_FORMATS,
+    CONF_EXCLUDE_SINGLES,
     CONF_MAX_ARTISTS,
     CONF_MIN_OWNED,
     CONF_SCAN_INTERVAL_MINUTES,
@@ -49,6 +50,7 @@ from .const import (
     DEFAULT_ARTISTS_PER_CYCLE,
     DEFAULT_COLLECTION_TTL_HOURS,
     DEFAULT_EXCLUDE_FORMATS,
+    DEFAULT_EXCLUDE_SINGLES,
     DEFAULT_MAX_ARTISTS,
     DEFAULT_MIN_OWNED,
     DEFAULT_SCAN_INTERVAL_MINUTES,
@@ -832,12 +834,9 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         if not self._collection:
             return
         options = dict(self.entry.options)
-        if "single" not in [
-            value.lower()
-            for value in parse_csv(
-                options.get(CONF_EXCLUDE_FORMATS, DEFAULT_EXCLUDE_FORMATS)
-            )
-        ]:
+        if not bool(
+            options.get(CONF_EXCLUDE_SINGLES, DEFAULT_EXCLUDE_SINGLES)
+        ):
             return
 
         budget = TRACK_LOOKUPS_PER_CYCLE
@@ -931,7 +930,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
                 return False
         track_count = entry.get("track_count")
         if (
-            "single" in excluded
+            options.get(CONF_EXCLUDE_SINGLES, DEFAULT_EXCLUDE_SINGLES)
             and track_count is not None
             and track_count <= SINGLE_MAX_TRACKS
         ):
