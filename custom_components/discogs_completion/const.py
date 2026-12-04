@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.16"
+VERSION = "0.1.17"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -90,16 +90,24 @@ SINGLE_PENALTY = 8
 # A master whose main release has this many tracks or fewer is treated as a
 # single when "Single" is excluded. Full EPs run longer, so they are kept.
 SINGLE_MAX_TRACKS = 4
-# Track counts looked up per cycle. Each one costs two API requests.
-TRACK_LOOKUPS_PER_CYCLE = 10
+# Track counts looked up per cycle. Each one costs two API requests, well under
+# the Discogs limit of 60 requests a minute at the default interval.
+TRACK_LOOKUPS_PER_CYCLE = 40
+# A master whose lookup returned nothing is tried again after this long, rather
+# than being skipped for good.
+TRACK_LOOKUP_RETRY_HOURS = 24
 
 # Without this, one heavily collected artist fills the whole list, because
 # every one of their releases scores the same artist-loyalty bonus.
 MAX_PER_ARTIST = 3
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 SAVE_DELAY_SECONDS = 30
 
 # Marks artist cache entries produced by the master-search crawler. Entries
 # written by an older source are dropped on load so they are fetched again.
 CACHE_SOURCE = "search-masters-v1"
+# Version 2 of the cached discography. Entries cached before genres were
+# recorded cannot be genre-filtered, so they are dropped on load and fetched
+# again instead of being kept forever.
+CACHE_ENTRY_VERSION = 2

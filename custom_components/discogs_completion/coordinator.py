@@ -31,6 +31,7 @@ from .const import (
     API_BASE,
     ARTIST_LOYALTY_BONUS,
     ARTIST_MAX_PAGES,
+    CACHE_ENTRY_VERSION,
     CACHE_SOURCE,
     COLLECTION_PER_PAGE,
     CONF_ARTIST_TTL_HOURS,
@@ -67,6 +68,7 @@ from .const import (
     SINGLE_MAX_TRACKS,
     SINGLE_PENALTY,
     STORAGE_VERSION,
+    TRACK_LOOKUP_RETRY_HOURS,
     TRACK_LOOKUPS_PER_CYCLE,
     UNKNOWN_YEAR_PENALTY,
     USER_AGENT,
@@ -528,6 +530,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         self._artists: dict[str, Any] = {}
         self._dismissed: dict[str, Any] = {}
         self._cleared: set[str] = set()
+        self._genreless_warned = False
         self._unsub_start: Any = None
         self._unsub_stop: Any = None
         self._refresh_task: asyncio.Task[Any] | None = None
@@ -545,17 +548,41 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
 
     # ------------------------------------------------------------------ setup
 
+    @staticmethod
+    def _is_current_artist_cache(value: Any) -> bool:
+        """Whether a cached discography is usable by the current filters."""
+        if not isinstance(value, dict):
+            return False
+        if value.get("source") != CACHE_SOURCE:
+            return False
+        releases = value.get("releases")
+        if not isinstance(releases, list):
+            return False
+        # Entries cached before genres were recorded would slip through the
+        # genre rule, because a candidate with no genre data is kept.
+        return all(
+            isinstance(entry, dict) and "genres" in entry for entry in releases
+        )
+
     async def async_load(self) -> None:
         """Load the cached collection before entities are created."""
         stored = await self._store.async_load()
         if not isinstance(stored, dict):
             stored = {}
         self._collection = stored.get("collection")
+        cached_artists = stored.get("artists") or {}
         self._artists = {
             key: value
-            for key, value in (stored.get("artists") or {}).items()
-            if isinstance(value, dict) and value.get("source") == CACHE_SOURCE
+            for key, value in cached_artists.items()
+            if self._is_current_artist_cache(value)
         }
+        stale = len(cached_artists) - len(self._artists)
+        if stale:
+            _LOGGER.info(
+                "Discarding %s cached artist discographies that predate genre "
+                "support; they will be fetched again",
+                stale,
+            )
         self._dismissed = stored.get("dismissed") or {}
         self._cleared = set(stored.get("cleared") or [])
         if self._collection:
@@ -765,6 +792,7 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             self._artists[str(artist_id)] = {
                 "name": name,
                 "source": CACHE_SOURCE,
+                "cache_version": CACHE_ENTRY_VERSION,
                 "fetched_at": dt_util.utcnow().isoformat(),
                 "releases": releases,
             }
@@ -775,7 +803,8 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
 
         Only masters that are still missing a count are fetched, and at most
         TRACK_LOOKUPS_PER_CYCLE per cycle. A failed lookup is left unknown and
-        retried next cycle, so it never drops a release by mistake.
+        tried again after TRACK_LOOKUP_RETRY_HOURS, so it never drops a release
+        by mistake and never blocks one for good.
         """
         if not self._collection:
             return
@@ -789,23 +818,28 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             return
 
         budget = TRACK_LOOKUPS_PER_CYCLE
+        now = dt_util.utcnow()
         for cached in self._artists.values():
             for entry in cached.get("releases") or []:
                 if budget <= 0:
                     return
                 if entry.get("type") != "master" or entry.get("track_count") is not None:
                     continue
-                if entry.get("track_lookup_failed"):
-                    continue
+                retry_at = dt_util.parse_datetime(
+                    str(entry.get("track_lookup_at") or "")
+                )
+                if retry_at is not None:
+                    if now - retry_at < timedelta(hours=TRACK_LOOKUP_RETRY_HOURS):
+                        continue
+                budget -= 1
                 try:
                     count = await self._client.async_fetch_track_count(entry["id"])
                 except DiscogsError as err:
                     _LOGGER.debug("Track count lookup failed for %s: %s", entry["id"], err)
+                    entry["track_lookup_at"] = now.isoformat()
                     continue
-                budget -= 1
-                if count is None:
-                    entry["track_lookup_failed"] = True
-                else:
+                entry["track_lookup_at"] = now.isoformat()
+                if count is not None:
                     entry["track_count"] = count
         self._schedule_save()
 
@@ -939,6 +973,15 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
 
         candidates: dict[str, Recommendation] = {}
         seen_titles: set[tuple[str, str]] = set()
+        chosen_genres = options.get(CONF_ALLOWED_GENRES, DEFAULT_ALLOWED_GENRES)
+        if isinstance(chosen_genres, str):
+            chosen_genres = parse_csv(chosen_genres)
+        allowed_genres = {
+            str(value).strip().lower()
+            for value in chosen_genres
+            if str(value).strip()
+        }
+        genreless = 0
 
         def add(recommendation: Recommendation, artist_name: str, title: str) -> bool:
             key = (normalise(artist_name), normalise(title))
@@ -996,6 +1039,8 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
                     continue
                 if not self._passes_filters(entry, options):
                     continue
+                if allowed_genres and not entry.get("genres"):
+                    genreless += 1
 
                 year = entry.get("year")
                 score = 50 + min(owned_count, 12) * ARTIST_LOYALTY_BONUS
@@ -1062,6 +1107,14 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             ordered.append(item)
             if len(ordered) >= limit:
                 break
+
+        if genreless and not self._genreless_warned:
+            self._genreless_warned = True
+            _LOGGER.warning(
+                "%s candidate releases have no genre data, so the chosen genres "
+                "cannot be checked for them; their discography needs refreshing",
+                genreless,
+            )
 
         targets = self._target_artists()
         tracked = sum(1 for artist_id, _n, _c in targets if str(artist_id) in self._artists)
