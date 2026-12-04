@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.23"
+VERSION = "0.1.24"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -32,6 +32,7 @@ CONF_ARTISTS_PER_CYCLE = "artists_per_cycle"
 CONF_VINYL_ONLY = "vinyl_only"
 CONF_EXCLUDE_FORMATS = "exclude_formats"
 CONF_EXCLUDE_SINGLES = "exclude_singles"
+CONF_SINGLE_MAX_TRACKS = "single_max_tracks"
 CONF_ALLOWED_GENRES = "allowed_genres"
 CONF_TOP_N = "top_n"
 CONF_AI_TASK_ENTITY = "ai_task_entity"
@@ -47,6 +48,9 @@ DEFAULT_EXCLUDE_FORMATS = "Live, Compilation, Unofficial"
 # Singles are detected by track count, separately from the format list, because
 # Discogs files most 12" singles as plain "Vinyl" with no "Single" in the format.
 DEFAULT_EXCLUDE_SINGLES = True
+# Releases with this many tracks or fewer count as singles. Three keeps genuine
+# four-track EPs; the options flow exposes it for installs that disagree.
+DEFAULT_SINGLE_MAX_TRACKS = 3
 
 # Top-level Discogs genres. Each spelling was checked against the Discogs
 # search API, so the filter's exact match is reliable. Metal and punk are filed
@@ -96,14 +100,8 @@ UNKNOWN_YEAR_PENALTY = 5
 # Prefer full albums over singles and EPs when ranking candidates.
 ALBUM_BONUS = 5
 SINGLE_PENALTY = 8
-
-# A master whose main release has this many tracks or fewer is treated as a
-# single when "Single" is excluded. Full EPs run longer, so they are kept.
-SINGLE_MAX_TRACKS = 4
-# Track counts looked up per cycle. Each one costs two API requests, well under
-# the Discogs limit of 60 requests a minute at the default interval.
-# One request per master now that the master endpoint supplies the tracklist,
-# so this can cover the visible list quickly without extra load.
+# Track counts looked up per cycle. One request per master now that the master
+# endpoint supplies the tracklist, so this stays well under the Discogs limit.
 TRACK_LOOKUPS_PER_CYCLE = 40
 # A master whose lookup returned nothing is tried again after this long, rather
 # than being skipped for good.

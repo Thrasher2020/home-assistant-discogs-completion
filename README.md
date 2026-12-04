@@ -115,6 +115,9 @@ Configure via **Settings → Devices & Services → Discogs Completion → Confi
 | Artists per cycle | 8 | Discographies fetched per cycle once the cache is warm. |
 | Vinyl only | on | Ignore releases that are known not to be on vinyl. |
 | Exclude formats | Live, Compilation, Unofficial | Formats never suggested. Also matched against titles, because masters carry no format. |
+| Exclude singles by track count | on | Drop releases at or below the track cutoff. Independent of *Exclude formats*, because Discogs files most 12" singles as plain vinyl. |
+| Maximum tracks for a single | 3 | Cutoff for the rule above. Three keeps four-track EPs. |
+| Genres to allow | Rock | Multi-select of Discogs genres. Leave everything unticked to allow every genre. |
 | Suggestions to show | 20 | Length of the ranked list. |
 | AI task entity | none | Optional backing `ai_task` entity for the AI entity. |
 
@@ -147,8 +150,10 @@ expects structured data.
 
 - Suggestions are master releases, not specific pressings. It will not tell you
   which vinyl edition to buy.
-- Singles and EPs are ranked below albums but are not hidden. Add `Single, EP`
-  to *Exclude formats* if you do not want them.
+- Singles are hidden by track count, not format name, because Discogs files most
+  12" singles as plain vinyl. *Exclude singles by track count* turns the rule
+  off, and *Maximum tracks for a single* sets the cutoff (three by default,
+  which keeps four-track EPs). Releases of five or more tracks are always kept.
 - Demos and other non-album masters can appear.
 - Only the first two pages of search results per artist are read, so extremely
   prolific artists are truncated at 200 masters.

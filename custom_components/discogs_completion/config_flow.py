@@ -31,6 +31,7 @@ from .const import (
     CONF_COLLECTION_TTL_HOURS,
     CONF_EXCLUDE_FORMATS,
     CONF_EXCLUDE_SINGLES,
+    CONF_SINGLE_MAX_TRACKS,
     CONF_MAX_ARTISTS,
     DISCOGS_GENRES,
     CONF_MIN_OWNED,
@@ -45,6 +46,7 @@ from .const import (
     DEFAULT_ALLOWED_GENRES,
     DEFAULT_EXCLUDE_FORMATS,
     DEFAULT_EXCLUDE_SINGLES,
+    DEFAULT_SINGLE_MAX_TRACKS,
     DEFAULT_MAX_ARTISTS,
     DEFAULT_MIN_OWNED,
     DEFAULT_SCAN_INTERVAL_MINUTES,
@@ -181,6 +183,12 @@ class DiscogsCompletionOptionsFlow(OptionsFlow):
                         CONF_EXCLUDE_SINGLES, DEFAULT_EXCLUDE_SINGLES
                     ),
                 ): cv.boolean,
+                vol.Optional(
+                    CONF_SINGLE_MAX_TRACKS,
+                    default=options.get(
+                        CONF_SINGLE_MAX_TRACKS, DEFAULT_SINGLE_MAX_TRACKS
+                    ),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=10)),
                 vol.Optional(
                     CONF_ALLOWED_GENRES,
                     default=options.get(

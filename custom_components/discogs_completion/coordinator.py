@@ -40,6 +40,7 @@ from .const import (
     CONF_COLLECTION_TTL_HOURS,
     CONF_EXCLUDE_FORMATS,
     CONF_EXCLUDE_SINGLES,
+    CONF_SINGLE_MAX_TRACKS,
     CONF_MAX_ARTISTS,
     CONF_MIN_OWNED,
     CONF_SCAN_INTERVAL_MINUTES,
@@ -52,6 +53,7 @@ from .const import (
     DEFAULT_COLLECTION_TTL_HOURS,
     DEFAULT_EXCLUDE_FORMATS,
     DEFAULT_EXCLUDE_SINGLES,
+    DEFAULT_SINGLE_MAX_TRACKS,
     DEFAULT_MAX_ARTISTS,
     DEFAULT_MIN_OWNED,
     DEFAULT_SCAN_INTERVAL_MINUTES,
@@ -68,7 +70,6 @@ from .const import (
     MIN_ERA,
     REQUEST_SPACING_SECONDS,
     SAVE_DELAY_SECONDS,
-    SINGLE_MAX_TRACKS,
     SINGLE_PENALTY,
     STORAGE_VERSION,
     TRACK_LOOKUP_RETRY_HOURS,
@@ -1064,10 +1065,13 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
             if hint and hint.search(title):
                 return False
         track_count = entry.get("track_count")
+        max_tracks = int(
+            options.get(CONF_SINGLE_MAX_TRACKS, DEFAULT_SINGLE_MAX_TRACKS)
+        )
         if (
             options.get(CONF_EXCLUDE_SINGLES, DEFAULT_EXCLUDE_SINGLES)
             and track_count is not None
-            and track_count <= SINGLE_MAX_TRACKS
+            and track_count <= max_tracks
         ):
             return False
         # Keep to the chosen genres. An empty setting turns the rule off, and a
