@@ -417,6 +417,40 @@ class DiscogsClient:
             page += 1
         return items
 
+    async def async_fetch_discography_master_ids(self, artist_id: int) -> set[int]:
+        """Master IDs credited to this exact artist.
+
+        The search endpoint matches on the artist name only, so two bands that
+        share a name are mixed together. The discography endpoint is keyed by
+        artist ID, so it settles identity. Only releases where the artist is the
+        main credit count; guest appearances are not missing albums.
+        """
+        master_ids: set[int] = set()
+        page = 1
+        while page <= ARTIST_MAX_PAGES:
+            payload = await self._async_get(
+                f"/artists/{artist_id}/releases",
+                {
+                    "per_page": COLLECTION_PER_PAGE,
+                    "page": page,
+                    "sort": "year",
+                    "sort_order": "asc",
+                },
+            )
+            for item in payload.get("releases") or []:
+                if item.get("type") != "master":
+                    continue
+                if str(item.get("role") or "").lower() != "main":
+                    continue
+                master_id = item.get("id")
+                if master_id:
+                    master_ids.add(int(master_id))
+            pages = int((payload.get("pagination") or {}).get("pages") or 1)
+            if page >= pages:
+                break
+            page += 1
+        return master_ids
+
     async def async_fetch_artist_masters(
         self, artist_id: int, artist_name: str
     ) -> list[dict[str, Any]]:
@@ -424,8 +458,11 @@ class DiscogsClient:
 
         The artist discography endpoint omits the format on master entries, so
         vinyl and compilation filtering cannot work there. The search endpoint
-        returns a real format list per master.
+        returns a real format list per master. Results are kept only when the
+        discography endpoint lists that master for this artist ID, so a band
+        with a similar name cannot contribute releases.
         """
+        owned_master_ids = await self.async_fetch_discography_master_ids(artist_id)
         entries: list[dict[str, Any]] = []
         seen: set[int] = set()
         page = 1
@@ -442,6 +479,8 @@ class DiscogsClient:
             for item in payload.get("results") or []:
                 parsed = _parse_search_item(item, artist_name)
                 if parsed is None or parsed["id"] in seen:
+                    continue
+                if parsed["id"] not in owned_master_ids:
                     continue
                 seen.add(parsed["id"])
                 entries.append(parsed)
