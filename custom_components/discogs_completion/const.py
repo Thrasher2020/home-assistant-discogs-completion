@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.17"
+VERSION = "0.1.18"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -101,13 +101,13 @@ TRACK_LOOKUP_RETRY_HOURS = 24
 # every one of their releases scores the same artist-loyalty bonus.
 MAX_PER_ARTIST = 3
 
-STORAGE_VERSION = 2
+STORAGE_VERSION = 1
 SAVE_DELAY_SECONDS = 30
 
 # Marks artist cache entries produced by the master-search crawler. Entries
 # written by an older source are dropped on load so they are fetched again.
 CACHE_SOURCE = "search-masters-v1"
-# Version 2 of the cached discography. Entries cached before genres were
-# recorded cannot be genre-filtered, so they are dropped on load and fetched
-# again instead of being kept forever.
+# Shape version written on each cached artist discography. Entries cached
+# before genres were recorded predate it; the loader also checks for genre data
+# directly, so old entries are refetched rather than kept forever.
 CACHE_ENTRY_VERSION = 2
