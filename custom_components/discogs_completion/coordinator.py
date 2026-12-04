@@ -30,6 +30,7 @@ from .const import (
     DEFAULT_ALLOWED_GENRES,
     API_BASE,
     ARTIST_LOYALTY_BONUS,
+    ARTIST_FAILURE_LIMIT,
     ARTIST_MAX_PAGES,
     CACHE_ENTRY_VERSION,
     CACHE_SOURCE,
@@ -779,12 +780,44 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
     # ------------------------------------------------------------------ update
 
     async def _async_update_data(self) -> CompletionData:
+        # A rate limit stops the current cycle but must not throw away the work
+        # already done. Everything fetched so far is saved and the next cycle
+        # resumes from there, so a slow rebuild still makes progress.
         try:
             await self._async_ensure_collection()
-            await self._async_crawl_artists()
-            await self._async_enrich_track_counts()
+        except DiscogsRateLimitError as err:
+            _LOGGER.warning(
+                "Discogs rate limit reached while refreshing the collection; "
+                "keeping the cached copy: %s",
+                err,
+            )
         except DiscogsError as err:
-            raise UpdateFailed(str(err)) from err
+            if not self._collection:
+                raise UpdateFailed(str(err)) from err
+            _LOGGER.warning(
+                "Could not refresh the collection, keeping the cached copy: %s",
+                err,
+            )
+
+        try:
+            await self._async_crawl_artists()
+        except DiscogsRateLimitError as err:
+            _LOGGER.warning(
+                "Discogs rate limit reached while crawling artists; "
+                "keeping progress so far: %s",
+                err,
+            )
+        except DiscogsError as err:
+            _LOGGER.warning("Artist crawl stopped early: %s", err)
+
+        try:
+            await self._async_enrich_track_counts()
+        except DiscogsRateLimitError as err:
+            _LOGGER.warning(
+                "Discogs rate limit reached while reading track counts: %s", err
+            )
+        except DiscogsError as err:
+            _LOGGER.warning("Track count enrichment stopped early: %s", err)
 
         self._schedule_save()
         return self._compute()
@@ -847,12 +880,34 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
         ttl = int(
             self.entry.options.get(CONF_ARTIST_TTL_HOURS, DEFAULT_ARTIST_TTL_HOURS)
         )
+        failures = 0
         for artist_id, name, _count in self._target_artists():
-            if budget <= 0:
+            if budget <= 0 or failures >= ARTIST_FAILURE_LIMIT:
                 break
             if self._artist_cache_fresh(artist_id, ttl):
                 continue
-            releases = await self._client.async_fetch_artist_masters(artist_id, name)
+            try:
+                releases = await self._client.async_fetch_artist_masters(
+                    artist_id, name
+                )
+            except DiscogsRateLimitError as err:
+                # Keep everything fetched so far. The next cycle carries on
+                # from here instead of restarting the rebuild.
+                _LOGGER.warning(
+                    "Discogs rate limit reached while crawling %s (%s): %s",
+                    name,
+                    artist_id,
+                    err,
+                )
+                break
+            except DiscogsError as err:
+                # One broken artist must not cost the whole cycle. It is not
+                # cached, so it is retried on a later cycle.
+                failures += 1
+                _LOGGER.warning(
+                    "Skipping artist %s (%s): %s", name, artist_id, err
+                )
+                continue
             self._artists[str(artist_id)] = {
                 "name": name,
                 "source": CACHE_SOURCE,
@@ -895,6 +950,15 @@ class DiscogsCompletionCoordinator(DataUpdateCoordinator[CompletionData]):
                 budget -= 1
                 try:
                     count = await self._client.async_fetch_track_count(entry["id"])
+                except DiscogsRateLimitError as err:
+                    # Stop looking up counts for this cycle instead of burning
+                    # the rest of the budget on requests that will also fail.
+                    _LOGGER.warning(
+                        "Discogs rate limit reached while reading track counts: %s",
+                        err,
+                    )
+                    self._schedule_save()
+                    return
                 except DiscogsError as err:
                     _LOGGER.debug("Track count lookup failed for %s: %s", entry["id"], err)
                     entry["track_lookup_at"] = now.isoformat()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "discogs_completion"
 NAME = "Discogs Completion"
-VERSION = "0.1.21"
+VERSION = "0.1.22"
 
 API_BASE = "https://api.discogs.com"
 USER_AGENT = (
@@ -15,9 +15,9 @@ USER_AGENT = (
 COLLECTION_PER_PAGE = 100
 MAX_COLLECTION_PAGES = 60
 
-# Discogs allows 60 authenticated requests per minute. Keep a small safety gap
-# so a burst of paginated calls cannot trip the limit.
-REQUEST_SPACING_SECONDS = 1.05
+# Discogs allows 60 authenticated requests per minute. The token is often shared
+# with other Discogs integrations, so stay well below it and leave headroom.
+REQUEST_SPACING_SECONDS = 1.5
 HTTP_TIMEOUT_SECONDS = 30
 
 CONF_USERNAME = "username"
@@ -72,7 +72,13 @@ DEFAULT_TOP_N = 20
 
 # The very first crawl after setup uses a larger budget so a new install shows
 # useful results instead of waiting hours for the normal cadence to catch up.
-FIRST_RUN_ARTIST_BUDGET = 30
+# Each artist now costs several requests, so this stays small enough to finish
+# inside one cycle without tripping the rate limit.
+FIRST_RUN_ARTIST_BUDGET = 12
+
+# Stop a cycle after this many artists fail in a row. A permanent failure (for
+# example a deleted artist) would otherwise burn the whole budget every cycle.
+ARTIST_FAILURE_LIMIT = 5
 
 # Discography pages fetched per artist. One page is 100 entries; prolific
 # artists run to several pages, and their albums are spread across them.
@@ -96,7 +102,7 @@ SINGLE_PENALTY = 8
 SINGLE_MAX_TRACKS = 4
 # Track counts looked up per cycle. Each one costs two API requests, well under
 # the Discogs limit of 60 requests a minute at the default interval.
-TRACK_LOOKUPS_PER_CYCLE = 40
+TRACK_LOOKUPS_PER_CYCLE = 20
 # A master whose lookup returned nothing is tried again after this long, rather
 # than being skipped for good.
 TRACK_LOOKUP_RETRY_HOURS = 24
